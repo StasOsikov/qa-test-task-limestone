@@ -55,6 +55,7 @@ sql/            queries.sql
 ## Assumptions
 
 - saucedemo tax is a flat 8% rounded to cents (`TAX_RATE` in `src/data/checkout.ts`). Independently of the rate, the test also checks total = item total + tax.
+- The checkout scenario stops at the overview and does not click Finish: the task says "go to the checkout overview", and the totals under test are all on that page.
 - The two items are fixed by name (Backpack, Bike Light) so the run is repeatable and so `problem_user` fails on the checkout defect, not on its broken "Add to cart" buttons for other items.
 - The saucedemo credentials are public (printed on its login page), so `.env.example` contains them; `.env` itself is git-ignored and real secrets would come from the CI secret store.
 - "Pick a user" in Postman = the first user of the response: deterministic and reproducible.
