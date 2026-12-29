@@ -1,0 +1,192 @@
+{
+  "info": {
+    "name": "JSONPlaceholder - users and posts",
+    "description": "Run in order (the Collection Runner / newman does this by default).\n\nShared logic lives in the collection-level Tests script: status check and JSON-schema validation of every array item. Each request only DECLARES what it expects in its pre-request script (`expectedStatus`, `itemSchema`) and keeps the checks that are specific to it.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "userId",
+      "value": "",
+      "description": "Set by \"Get users\""
+    },
+    {
+      "key": "missingPostId",
+      "value": "999999",
+      "description": "Id far outside the 1..100 range the service has"
+    }
+  ],
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// ---- Shared checks: run after EVERY request in the collection ----",
+          "const nonEmpty = { type: 'string', pattern: '\\\\S' };",
+          "const id = { type: 'integer', minimum: 1 };",
+          "const schemas = {",
+          "  user: {",
+          "    type: 'object',",
+          "    required: ['id', 'name', 'username', 'email'],",
+          "    properties: { id, name: nonEmpty, username: nonEmpty, email: nonEmpty },",
+          "  },",
+          "  post: {",
+          "    type: 'object',",
+          "    required: ['id', 'userId', 'title', 'body'],",
+          "    properties: { id, userId: id, title: nonEmpty, body: nonEmpty },",
+          "  },",
+          "};",
+          "",
+          "const expectedStatus = Number(pm.variables.get('expectedStatus'));",
+          "pm.test('Status code is ' + expectedStatus, () => {",
+          "  pm.response.to.have.status(expectedStatus);",
+          "});",
+          "",
+          "const itemSchema = pm.variables.get('itemSchema');",
+          "if (itemSchema) {",
+          "  pm.test('Response is a non-empty array and every item matches the \"' + itemSchema + '\" schema', () => {",
+          "    pm.expect(schemas, 'unknown schema name').to.have.property(itemSchema);",
+          "    pm.response.to.have.jsonSchema({ type: 'array', minItems: 1, items: schemas[itemSchema] });",
+          "  });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Get users",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set('expectedStatus', 200);",
+              "pm.variables.set('itemSchema', 'user');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Assumption: \"pick a user\" = the first one. Deterministic, so a failed run can be reproduced.",
+              "const users = pm.response.json();",
+              "pm.test('A user is picked and its id stored in the collection', () => {",
+              "  pm.expect(users, 'users').to.be.an('array').that.is.not.empty;",
+              "  pm.collectionVariables.set('userId', users[0].id);",
+              "  pm.expect(Number(pm.collectionVariables.get('userId'))).to.be.above(0);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/users",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "users"
+          ]
+        },
+        "description": "Picks a user and stores its id in the `userId` collection variable."
+      }
+    },
+    {
+      "name": "Get posts of the selected user",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set('expectedStatus', 200);",
+              "pm.variables.set('itemSchema', 'post');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const userId = Number(pm.collectionVariables.get('userId'));",
+              "pm.test('Every returned post belongs to user ' + userId, () => {",
+              "  const strangers = pm.response.json().filter((post) => post.userId !== userId);",
+              "  pm.expect(strangers, 'posts of other users').to.be.empty;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/posts?userId={{userId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "posts"
+          ],
+          "query": [
+            {
+              "key": "userId",
+              "value": "{{userId}}"
+            }
+          ]
+        },
+        "description": "Posts of the user picked by the previous request."
+      }
+    },
+    {
+      "name": "Get a post that does not exist",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set('expectedStatus', 404);",
+              "pm.variables.set('itemSchema', ''); // not an array response"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Body carries no post', () => {",
+              "  pm.expect(pm.response.json()).to.eql({});",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/posts/{{missingPostId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "posts",
+            "{{missingPostId}}"
+          ]
+        },
+        "description": "Negative case: unknown id."
+      }
+    }
+  ]
+}
